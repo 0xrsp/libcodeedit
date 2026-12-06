@@ -10,6 +10,7 @@ enum IndentKind : u8 {
     IND_PLAIN = 0,
     IND_BRACE = 1,
     IND_COLON = 2,
+    IND_SIMPBUILD = 3,
 };
 
 struct OpenTok {
@@ -58,6 +59,8 @@ static IndentKind indent_kind_for(u8 hl_lang) {
         case HL_PYTHON:
         case HL_YAML:
             return IND_COLON;
+        case HL_SIMPBUILD:
+            return IND_SIMPBUILD;
         default:
             return IND_PLAIN;
     }
@@ -75,7 +78,8 @@ static bool has_slash_comments(u8 hl_lang) {
 }
 
 static bool has_hash_comments(u8 hl_lang) {
-    return hl_lang == HL_PYTHON || hl_lang == HL_YAML || hl_lang == HL_POWERSHELL || hl_lang == HL_BASH;
+    return hl_lang == HL_PYTHON || hl_lang == HL_YAML || hl_lang == HL_POWERSHELL || hl_lang == HL_BASH ||
+           hl_lang == HL_SIMPBUILD;
 }
 
 static u32 indent_visual_cols(const char* s, u32 len, u32 tw) {
@@ -154,7 +158,7 @@ static void scan_code_context(const TextBuf* b, u32 target_line, u32 end_off, ch
     const bool backtick = (lang == HL_JS || lang == HL_TS || lang == HL_GO);
     const bool preproc_lang = (lang == HL_C || lang == HL_CSHARP);
     const bool rust_life = (lang == HL_RUST);
-    const bool track_brackets = (indent_kind_for(lang) != IND_PLAIN);
+    const bool track_brackets = (indent_kind_for(lang) == IND_BRACE || indent_kind_for(lang) == IND_COLON);
 
     const char* s = b->text.data ? b->text.data : "";
     const u32 nlines = text_buf_line_count(b);
@@ -632,6 +636,31 @@ static bool compute_smart_indent_after(const TextBuf* b, u32 target_line, u32 en
         return true;
     }
 
+    if (kind == IND_SIMPBUILD) {
+        if (!append_line_indent(b, target_line, out_ins)) return false;
+        if (fn == ls && end_off > ls) {
+            const char* s = b->text.data;
+            u32 tok_end = ls;
+            while (tok_end < end_off && !is_horiz_ws(s[tok_end]) && s[tok_end] != '#') ++tok_end;
+            const u32 tok_len = tok_end - ls;
+            const bool is_block =
+                (tok_len == 6u && !memcmp(s + ls, "config", 6u)) ||
+                (tok_len == 5u && !memcmp(s + ls, "flags", 5u)) ||
+                (tok_len == 3u && !memcmp(s + ls, "lib", 3u)) ||
+                (tok_len == 3u && !memcmp(s + ls, "exe", 3u)) ||
+                (tok_len == 3u && !memcmp(s + ls, "dll", 3u)) ||
+                (tok_len == 7u && !memcmp(s + ls, "command", 7u));
+            if (is_block) {
+                u32 arg = tok_end;
+                while (arg < end_off && is_horiz_ws(s[arg])) ++arg;
+                if (arg < end_off && s[arg] != '#') {
+                    return append_indent_unit(b, target_line, out_ins);
+                }
+            }
+        }
+        return true;
+    }
+
     LineScan scan;
     scan_code_context(b, target_line, end_off, 0, &scan);
 
@@ -744,7 +773,7 @@ static bool compute_smart_indent_after(const TextBuf* b, u32 target_line, u32 en
 bool try_electric_indent(TextBuf* b, char ch, bool* handled) {
     *handled = false;
     const IndentKind kind = indent_kind_for(b->hl_lang);
-    if (kind == IND_PLAIN) return false;
+    if (kind == IND_PLAIN || kind == IND_SIMPBUILD) return false;
 
     const u32 line = text_buf_line_of(b, b->cursor);
     const u32 ls = text_buf_line_start(b, line);

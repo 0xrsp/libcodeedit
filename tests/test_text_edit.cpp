@@ -688,6 +688,34 @@ TEST(test_text_edit_c_auto_indent, "text_edit: C/C++ Enter auto-indent, pair spl
     CHECK(text_buf_insert_newline(&b));
     CHECK(buf_eq(&b, "services:\n  "));
 
+    // 9. Simpbuild (.sb) block-header auto-indent.
+    text_buf_free(&b);
+    text_buf_init(&b, 4u, HL_SIMPBUILD);
+    CHECK(load_str(&b, "lib ce_core"));
+    text_buf_set_cursor(&b, b.text.count, false);
+    CHECK(text_buf_insert_newline(&b));
+    CHECK(buf_eq(&b, "lib ce_core\n    "));
+
+    CHECK(load_str(&b, "exe app windows # gui"));
+    text_buf_set_cursor(&b, b.text.count, false);
+    CHECK(text_buf_insert_newline(&b));
+    CHECK(buf_eq(&b, "exe app windows # gui\n    "));
+
+    CHECK(load_str(&b, "lib ce_core\n    src a.cpp"));
+    text_buf_set_cursor(&b, b.text.count, false);
+    CHECK(text_buf_insert_newline(&b));
+    CHECK(buf_eq(&b, "lib ce_core\n    src a.cpp\n    "));
+
+    CHECK(load_str(&b, "project libcodeedit"));
+    text_buf_set_cursor(&b, b.text.count, false);
+    CHECK(text_buf_insert_newline(&b));
+    CHECK(buf_eq(&b, "project libcodeedit\n"));
+
+    CHECK(load_str(&b, "# lib commented"));
+    text_buf_set_cursor(&b, b.text.count, false);
+    CHECK(text_buf_insert_newline(&b));
+    CHECK(buf_eq(&b, "# lib commented\n"));
+
     text_buf_free(&b);
 }
 
@@ -728,6 +756,13 @@ TEST(test_text_edit_autopairs_marks_tabs, "text_edit: auto-close pairs, comment-
     text_buf_set_cursor(&b, 3u, false);
     CHECK(text_buf_type_char(&b, "(", 1u));
     CHECK(buf_eq(&b, "// ("));
+
+    b.hl_lang = HL_SIMPBUILD;
+    CHECK(load_str(&b, "# "));
+    text_buf_set_cursor(&b, 2u, false);
+    CHECK(text_buf_type_char(&b, "(", 1u));
+    CHECK(buf_eq(&b, "# ("));
+    b.hl_lang = HL_C;
 
     // 2. Comment/string-aware bracket matching.
     CHECK(load_str(&b, "if (a) { const char* s = \"}\"; return 1; }"));

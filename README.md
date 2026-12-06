@@ -5,7 +5,7 @@ Shared C-style C++ code editor core and Dear ImGui canvas for native Windows app
 ## Targets
 
 - **`ce_core`** (pure, no `<windows.h>` / ImGui):
-  - `ce/highlight.h` — table-driven 19-language syntax highlighter + incremental per-line state cache
+  - `ce/highlight.h` — table-driven 20-language syntax highlighter + incremental per-line state cache
   - `ce/text_edit.h` — UTF-8 `TextBuf`, undo/redo coalescing & groups, `TextSearch`, `TextMark` diagnostics, language-aware auto-indent, auto-close pairs, bracket matching
   - `ce/complete.h` — multi-language autocomplete engine (buffer locals, language keywords/types/constants, host symbol callback, prefix + acronym ranking)
   - `ce/vim_mode.h` — modal Vim keybinding state machine

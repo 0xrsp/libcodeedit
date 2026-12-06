@@ -61,7 +61,7 @@ static const char* const SUPPORTED_EXTS[] = {
     "js", "mjs", "cjs", "jsx", "ts", "tsx", "mts", "cts", "vue", "svelte", "astro",
     "html", "htm", "xhtml", "css", "scss", "sass", "less", "svg",
     "sql", "graphql", "gql", "proto",
-    "cmake", "mk", "mak", "gradle", "groovy", "nix", "tf", "hcl",
+    "cmake", "mk", "mak", "sb", "gradle", "groovy", "nix", "tf", "hcl",
     "sh", "bash", "zsh", "fish", "ps1", "psm1", "psd1", "bat", "cmd", "awk", "sed",
     "glsl", "hlsl", "wgsl", "frag", "vert", "asm", "s", "ld", "def", "rc", "manifest",
     "csproj", "vcxproj", "fsproj", "sln", "props", "targets", "xcconfig",

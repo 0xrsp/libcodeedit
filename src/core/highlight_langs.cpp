@@ -89,6 +89,13 @@ static const char SQL_TYPES[] =
 
 static const char CFG_CONSTS[] = "true false null yes no on off";
 
+static const char SB_KW[] =
+    "project set default cstd cxxstd import require base config flags lib exe dll command public "
+    "src include sysinclude defines cflags ldflags syslibs use after link-after rcdeps name pch pch-exclude "
+    "in out run cwd manual";
+static const char SB_TYPES[] = "console windows thin fat debug release";
+static const char SB_CONSTS[] = "root build dir";
+
 static const HlLangDef LANGS[] = {
     { HL_C, HM_CODE, HF_SLASH_COMMENT | HF_PREPROC | HF_SINGLE_QUOTE | HF_UPPER_TYPE | HF_CPP_RAW, "C++",
       "c cpp c++ cc cxx h hpp hh hxx objc objective-c cuda", C_KW, C_TYPES, C_CONSTS, "// " },
@@ -124,6 +131,8 @@ static const HlLangDef LANGS[] = {
     { HL_SQL, HM_CODE, HF_DASH_COMMENT | HF_SLASH_COMMENT | HF_SINGLE_QUOTE | HF_NOCASE, "SQL",
       "sql sqlite mysql postgres postgresql psql plsql tsql", SQL_KW, SQL_TYPES, NULL_CONSTS, "-- " },
     { HL_MARKDOWN, HM_MARKDOWN, 0, "Markdown", "markdown md mdx", "", "", "", nullptr },
+    { HL_SIMPBUILD, HM_SIMPBUILD, HF_HASH_COMMENT | HF_SINGLE_QUOTE | HF_DASH_IDENT, "Simpbuild", "sb simpbuild",
+      SB_KW, SB_TYPES, SB_CONSTS, "# " },
 };
 
 const HlLangDef* hl_lang_def(u8 lang) {
@@ -248,6 +257,9 @@ bool hl_lex_line(u8 lang, const char* line, u32 line_len, HlLineState in_state, 
             break;
         case HM_MARKDOWN:
             ok = hl_markdown_line(line, line_len, in_state, &next, base_offset, out);
+            break;
+        case HM_SIMPBUILD:
+            ok = hl_simpbuild_line(line, line_len, base_offset, out);
             break;
         default:
             ok = hl_code_line(d, line, line_len, in_state, &next, base_offset, out);

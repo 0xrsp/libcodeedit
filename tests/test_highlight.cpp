@@ -54,9 +54,13 @@ TEST(test_hl_names, "text: highlight language names") {
     CHECK(hl_lang_from_name("PS1", 3) == HL_POWERSHELL);
     CHECK(hl_lang_from_name("yml", 3) == HL_YAML);
     CHECK(hl_lang_from_name("{.rust}", 7) == HL_RUST);
+    CHECK(hl_lang_from_name("sb", 2) == HL_SIMPBUILD);
+    CHECK(hl_lang_from_name("simpbuild", 9) == HL_SIMPBUILD);
+    CHECK(hl_lang_from_name("simpbuild.sb", 12) == HL_SIMPBUILD);
     CHECK(hl_lang_from_name("brainfudge", 10) == HL_NONE);
     CHECK(hl_lang_from_name("", 0) == HL_NONE);
     CHECK(!strcmp(hl_lang_name(HL_PYTHON), "Python"));
+    CHECK(!strcmp(hl_lang_name(HL_SIMPBUILD), "Simpbuild"));
 }
 
 TEST(test_hl_c_family, "text: highlight C / C++ / C# / Java / Go / Rust") {
@@ -107,6 +111,53 @@ TEST(test_hl_data, "text: highlight JSON / CSS / HTML / YAML / TOML / INI / diff
          { "-old", HL_REMOVED }, { "+new", HL_ADDED }, { " same", HL_TEXT });
     LANG("md", "# Title\n- item `code` **b**\n```\nx\n```", { "# Title", HL_HEADING }, { "- ", HL_PUNCT },
          { "`code`", HL_STRING }, { "**b**", HL_KEYWORD }, { "x\n", HL_STRING });
+}
+
+TEST(test_hl_simpbuild, "text: highlight Simpbuild (.sb) manifests") {
+    const char* sb =
+        "# manifest comment\n"
+        "project demo\n"
+        "cstd 11\n"
+        "cxxstd 20\n"
+        "require libzcomms third_party/libzcomms\n"
+        "import lib.sb base sub/dir\n"
+        "default zc_cfg /guard:cf\n"
+        "set zc_pch <windows.h> <string.h>\n"
+        "config release\n"
+        "    cflags /O2 -Wno-unused-parameter $(zc_cfg)\n"
+        "lib ce_core thin\n"
+        "    src src/core/*.cpp !src/core/skip.cpp\n"
+        "        src/extra/file.cpp\n"
+        "    public include include\n"
+        "    pch $(zc_pch) imgui.h\n"
+        "exe my-app windows\n"
+        "    defines _HAS_EXCEPTIONS=0 APP_EXE=\"$(out:my-app)\"\n"
+        "    link-after ce_core\n"
+        "    manual\n"
+        "command gen\n"
+        "    run python3 '$(dir)/gen.py'\n";
+    LANG("sb", sb,
+         { "# manifest comment", HL_COMMENT },
+         { "project", HL_KEYWORD }, { "demo", HL_HEADING },
+         { "cstd", HL_KEYWORD }, { "11", HL_NUMBER },
+         { "cxxstd", HL_KEYWORD }, { "20", HL_NUMBER },
+         { "require", HL_KEYWORD }, { "libzcomms", HL_HEADING },
+         { "import", HL_KEYWORD }, { "base", HL_KEYWORD },
+         { "default", HL_KEYWORD }, { "zc_cfg", HL_VARIABLE }, { "/guard:cf", HL_PREPROC },
+         { "set", HL_KEYWORD }, { "zc_pch", HL_VARIABLE }, { "<windows.h>", HL_STRING },
+         { "config", HL_KEYWORD }, { "release", HL_TYPE },
+         { "cflags", HL_ATTR }, { "/O2", HL_PREPROC }, { "-Wno-unused-parameter", HL_PREPROC }, { "$(zc_cfg)", HL_VARIABLE },
+         { "lib ce_core", HL_KEYWORD }, { "ce_core", HL_HEADING }, { "thin", HL_TYPE },
+         { "src", HL_ATTR, 0 }, { "src/core/*.cpp", HL_TEXT }, { "!src/core/skip.cpp", HL_PUNCT },
+         { "src/extra/file.cpp", HL_TEXT },
+         { "public", HL_KEYWORD }, { "include", HL_ATTR, 0 }, { "include", HL_TEXT, 1 },
+         { "pch $(zc_pch)", HL_ATTR }, { "$(zc_pch)", HL_VARIABLE }, { "imgui.h", HL_TEXT },
+         { "exe", HL_KEYWORD }, { "my-app", HL_HEADING }, { "windows\n", HL_TYPE },
+         { "defines", HL_ATTR }, { "=0", HL_PUNCT }, { "0 APP_EXE", HL_NUMBER }, { "\"$(out:my-app)\"", HL_STRING },
+         { "$(out:my-app)", HL_VARIABLE },
+         { "link-after", HL_ATTR }, { "manual", HL_ATTR },
+         { "command", HL_KEYWORD }, { "gen", HL_HEADING },
+         { "run", HL_ATTR }, { "'$(dir)/gen.py'", HL_STRING }, { "$(dir)", HL_VARIABLE });
 }
 
 TEST(test_hl_random, "text: highlight random bytes in every language") {

@@ -48,7 +48,8 @@ TEST(test_editor_supports_file, "editor_files: supported vs external file types"
         "App.vue", "App.svelte", "Page.astro",
         "index.html", "index.htm", "doc.xhtml", "site.css", "a.scss", "a.sass", "a.less", "icon.svg",
         "schema.sql", "api.graphql", "q.gql", "msg.proto",
-        "FindFoo.cmake", "rules.mk", "a.mak", "build.gradle", "a.groovy", "flake.nix", "main.tf", "a.hcl",
+        "FindFoo.cmake", "rules.mk", "a.mak", "simpbuild.sb", "libcodeedit.sb", "projects/APP.SB",
+        "build.gradle", "a.groovy", "flake.nix", "main.tf", "a.hcl",
         "run.sh", "a.bash", "a.zsh", "a.fish", "build.ps1", "mod.psm1", "mod.psd1", "go.bat", "go.cmd",
         "a.awk", "a.sed", "sh.glsl", "sh.hlsl", "sh.wgsl", "sh.frag", "sh.vert",
         "boot.asm", "boot.s", "link.ld", "exports.def", "app.rc", "app.manifest",
@@ -130,6 +131,8 @@ TEST(test_editor_lang_and_meta, "editor_files: language mapping, labels, comment
     CHECK(editor_lang_for_path("page.mdx") == HL_MARKDOWN);
     CHECK(editor_lang_for_path("notes.mdown") == HL_MARKDOWN);
     CHECK(editor_lang_for_path("notes.mkd") == HL_MARKDOWN);
+    CHECK(editor_lang_for_path("simpbuild.sb") == HL_SIMPBUILD);
+    CHECK(editor_lang_for_path("C:\\repo\\libzcomms.sb") == HL_SIMPBUILD);
     CHECK(editor_lang_for_path("notes.txt") == HL_NONE);
     CHECK(editor_lang_for_path("README") == HL_NONE);
     CHECK(editor_lang_for_path(nullptr) == HL_NONE);
@@ -146,6 +149,7 @@ TEST(test_editor_lang_and_meta, "editor_files: language mapping, labels, comment
     CHECK(!strcmp(editor_lang_label("a.yaml", HL_YAML), "YAML"));
     CHECK(!strcmp(editor_lang_label("a.toml", HL_TOML), "TOML"));
     CHECK(!strcmp(editor_lang_label("a.cpp", HL_C), "C++"));
+    CHECK(!strcmp(editor_lang_label("simpbuild.sb", HL_SIMPBUILD), "Simpbuild"));
     CHECK(!strcmp(editor_lang_label("notes.txt", HL_NONE), "Plain Text"));
     CHECK(!strcmp(editor_lang_label(nullptr, HL_NONE), "Plain Text"));
 
@@ -163,6 +167,7 @@ TEST(test_editor_lang_and_meta, "editor_files: language mapping, labels, comment
     CHECK(!strcmp(editor_line_comment(HL_POWERSHELL), "# "));
     CHECK(!strcmp(editor_line_comment(HL_YAML), "# "));
     CHECK(!strcmp(editor_line_comment(HL_TOML), "# "));
+    CHECK(!strcmp(editor_line_comment(HL_SIMPBUILD), "# "));
     CHECK(!strcmp(editor_line_comment(HL_SQL), "-- "));
     CHECK(!strcmp(editor_line_comment(HL_INI), "; "));
     CHECK(editor_line_comment(HL_JSON) == nullptr);
@@ -183,6 +188,7 @@ TEST(test_editor_lang_and_meta, "editor_files: language mapping, labels, comment
     CHECK(editor_indent_width(HL_C, false) == 4);
     CHECK(editor_indent_width(HL_PYTHON, false) == 4);
     CHECK(editor_indent_width(HL_RUST, false) == 4);
+    CHECK(editor_indent_width(HL_SIMPBUILD, false) == 4);
     CHECK(editor_indent_width(HL_NONE, false) == 4);
 }
 

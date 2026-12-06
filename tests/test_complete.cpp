@@ -109,3 +109,57 @@ TEST(test_complete_python_and_acronym_and_forced, "complete: Python keywords, ac
     complete_free(&comp);
     text_buf_free(&b);
 }
+
+TEST(test_complete_simpbuild, "complete: Simpbuild keywords, properties, modes, built-in vars, and locals") {
+    TextBuf b;
+    text_buf_init(&b, 4u, HL_SIMPBUILD);
+    const char* src =
+        "# sb_comment_token should be ignored\n"
+        "set zc_cfg /guard:cf\n"
+        "lib ce_core\n"
+        "    cflags /W4 -Wno-unused-parameter\n"
+        "    use ce_";
+    CHECK(text_buf_load(&b, src, (u32)strlen(src)));
+    text_buf_set_cursor(&b, b.text.count, false);
+
+    TextComplete comp = {};
+    CHECK(complete_build(&comp, &b, nullptr));
+    CHECK(has_cand(&comp, "ce_core"));
+    CHECK(!has_cand(&comp, "sb_comment_token"));
+
+    // Hyphenated property keyword completion.
+    CHECK(text_buf_load(&b, "lib a\n    link-", 15u));
+    text_buf_set_cursor(&b, b.text.count, false);
+    CHECK(complete_build(&comp, &b, nullptr));
+    CHECK(has_cand(&comp, "link-after"));
+
+    // Top-level statement & mode keywords.
+    CHECK(text_buf_load(&b, "req", 3u));
+    text_buf_set_cursor(&b, b.text.count, false);
+    CHECK(complete_build(&comp, &b, nullptr));
+    CHECK(has_cand(&comp, "require"));
+
+    CHECK(text_buf_load(&b, "exe app win", 11u));
+    text_buf_set_cursor(&b, b.text.count, false);
+    CHECK(complete_build(&comp, &b, nullptr));
+    CHECK(has_cand(&comp, "windows"));
+
+    // Built-in $(...) variables and user variables inside $(...).
+    CHECK(text_buf_load(&b, "set zc_cfg /guard:cf\nlib a\n    ldflags $(zc_", 44u));
+    text_buf_set_cursor(&b, b.text.count, false);
+    CHECK(complete_build(&comp, &b, nullptr));
+    CHECK(has_cand(&comp, "zc_cfg"));
+
+    CHECK(text_buf_load(&b, "lib a\n    include $(ro", 22u));
+    text_buf_set_cursor(&b, b.text.count, false);
+    CHECK(complete_build(&comp, &b, nullptr));
+    CHECK(has_cand(&comp, "root"));
+
+    // Does not auto-open inside # comments.
+    CHECK(text_buf_load(&b, "# req", 5u));
+    text_buf_set_cursor(&b, b.text.count, false);
+    CHECK(!complete_build(&comp, &b, nullptr));
+
+    complete_free(&comp);
+    text_buf_free(&b);
+}

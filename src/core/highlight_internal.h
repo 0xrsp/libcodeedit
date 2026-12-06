@@ -2,7 +2,7 @@
 // Language rows and line-lexing helpers shared by the highlighter files. Not for external callers.
 #include "ce/highlight.h"
 
-enum HlMode : u8 { HM_CODE, HM_MARKUP, HM_CONFIG, HM_DIFF, HM_MARKDOWN };
+enum HlMode : u8 { HM_CODE, HM_MARKUP, HM_CONFIG, HM_DIFF, HM_MARKDOWN, HM_SIMPBUILD };
 
 enum HlFlags : u32 {
     HF_HASH_COMMENT = 1 << 0,       // '#' starts a comment (at a word start)
@@ -77,3 +77,4 @@ bool hl_markup_line(const char* t, u32 len, HlLineState in_st, HlLineState* out_
 bool hl_config_line(const HlLangDef* def, const char* t, u32 len, u32 base_off, Vec<HlSpan>* out);
 bool hl_diff_line(const char* t, u32 len, u32 base_off, Vec<HlSpan>* out);
 bool hl_markdown_line(const char* t, u32 len, HlLineState in_st, HlLineState* out_st, u32 base_off, Vec<HlSpan>* out);
+bool hl_simpbuild_line(const char* t, u32 len, u32 base_off, Vec<HlSpan>* out);
