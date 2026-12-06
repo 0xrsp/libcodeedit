@@ -1,0 +1,26 @@
+# libcodeedit: simpbuild package manifest.
+# A host requires it once, at the path of its own submodule:
+#     require libcodeedit third_party/libcodeedit
+# Assumes the host provides `imgui` (same Dear ImGui as libzcomms, with IMGUI_USE_WCHAR32) when `ce_ui` is used.
+# If the host also requires `libzcomms`, the host's copy wins; otherwise this package's submodule is used.
+# Only targets something uses are built (a package's targets are on demand).
+
+require libzcomms third_party/libzcomms
+
+# Pure editor core (no <windows.h>, no ImGui): syntax highlighting, UTF-8 text buffer / undo / search /
+# language-aware auto-indent / auto-close pairs / diagnostic marks, autocomplete engine, Vim mode, file types.
+lib ce_core
+    src src/core/*.cpp src/core/*.c
+    public include include
+    include src/core
+    public use zc_core zc_text
+    use zc_flags zc_warnings
+
+# ImGui code editor canvas (`ce/code_canvas.h`): virtualized syntax-highlighted editor, word wrap,
+# completion popup, diagnostic squiggles & tooltips, bracket match, IME, overlay scrollbars.
+lib ce_ui
+    src src/ui/*.cpp src/ui/*.c
+    public include include
+    include src/ui
+    public use ce_core zc_ui imgui
+    use zc_flags zc_warnings

@@ -1,0 +1,34 @@
+# libcodeedit standalone build: core library, UI canvas, unit tests, and example smoke app.
+#   simpbuild build -c release            (outputs in build\sb-release\)
+#   simpbuild build                       (debug, outputs in build\sb-debug\)
+# Hosts don't use this file: they `require libcodeedit third_party/libcodeedit` (libcodeedit.sb).
+project libcodeedit
+cstd 11
+cxxstd 20
+
+require libzcomms third_party/libzcomms
+import libcodeedit.sb
+
+# Dear ImGui 1.93.1-docking (from libzcomms's vendored copy): hosts bring their own `imgui`.
+lib imgui
+    src third_party/libzcomms/third_party/imgui/imgui.cpp
+        third_party/libzcomms/third_party/imgui/imgui_draw.cpp
+        third_party/libzcomms/third_party/imgui/imgui_tables.cpp
+        third_party/libzcomms/third_party/imgui/imgui_widgets.cpp
+        third_party/libzcomms/third_party/imgui/backends/imgui_impl_win32.cpp
+        third_party/libzcomms/third_party/imgui/backends/imgui_impl_dx11.cpp
+    public sysinclude third_party/libzcomms/third_party/imgui third_party/libzcomms/third_party/imgui/backends
+    public defines IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_DEMO_WINDOWS IMGUI_USE_WCHAR32
+    cflags /W0
+    use zc_flags
+
+exe codeedit-tests
+    src tests/*.cpp
+    include src/core tests
+    use ce_core zc_test_main zc_flags zc_warnings
+    ldflags $(zc_cfg)
+
+exe ce-example-editor windows
+    src examples/editor_demo.cpp
+    use ce_ui zc_flags zc_warnings
+    ldflags $(zc_cfg)
