@@ -94,6 +94,7 @@ struct CodeCanvasTheme {
 struct CodeCanvasOpts {
     bool word_wrap = false;
     bool show_gutter = true;
+    bool show_vscrollbar = true;    // off when the host draws one scrollbar for several synced panes
     bool read_only = false;
     bool blink_cursor = true;
     bool allow_completion = true;

@@ -1333,7 +1333,8 @@ bool code_canvas_draw(CodeCanvas* cv, TextBuf* buf, const char* id, f32 w, f32 h
 
     const ImGuiID vsb_id = ImGui::GetID("##ce_vsb");
     const ImGuiID hsb_id = ImGui::GetID("##ce_hsb");
-    const bool on_vsb = (max_scroll_y >= 1.0f) &&
+    if (!o.show_vscrollbar && cv->sb_drag_id == vsb_id) cv->sb_drag_id = 0;
+    const bool on_vsb = o.show_vscrollbar && (max_scroll_y >= 1.0f) &&
         ImRect(inner.Max.x - sc_px(12.0f, scale), inner.Min.y, inner.Max.x, inner.Max.y).Contains(io.MousePos);
     const bool on_hsb = (!o.word_wrap && max_scroll_x >= 1.0f) &&
         ImRect(inner.Min.x + m.gutter_w, inner.Max.y - sc_px(12.0f, scale), inner.Max.x, inner.Max.y).Contains(io.MousePos);
@@ -1781,8 +1782,10 @@ bool code_canvas_draw(CodeCanvas* cv, TextBuf* buf, const char* id, f32 w, f32 h
     }
 
     // ---- Overlay scrollbars ----
-    draw_overlay_vscrollbar(cv, dl, vsb_id, inner, &cv->scroll_y, max_scroll_y, pane_h,
-                            canvas_hovered, th, scale, &out->scroll_changed);
+    if (o.show_vscrollbar) {
+        draw_overlay_vscrollbar(cv, dl, vsb_id, inner, &cv->scroll_y, max_scroll_y, pane_h,
+                                canvas_hovered, th, scale, &out->scroll_changed);
+    }
     if (!o.word_wrap) {
         draw_overlay_hscrollbar(cv, dl, hsb_id, inner, pane_pos.x + m.gutter_w, &cv->scroll_x,
                                 max_scroll_x, m.avail_text_w, canvas_hovered, th, scale);
