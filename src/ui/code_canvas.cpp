@@ -101,74 +101,158 @@ static ImU32 with_alpha(ImU32 col, f32 mul) {
 
 // ---- Wrap & widest-line caches -----------------------------------------------------------------------------
 
+struct WrapCtx {
+    const Metrics* m;
+    const char* text;
+    f32 max_w;
+    f32 ascii_adv[0x80];  // the wrap walks every byte it lays out, so ASCII skips the per-glyph font lookup
+};
+
+static void wrap_ctx_init(WrapCtx* w, const TextBuf* buf, const Metrics& m, f32 max_w) {
+    w->m = &m;
+    w->text = text_buf_cstr(buf);
+    w->max_w = max_w;
+    for (u32 c = 0; c < 0x80u; ++c) w->ascii_adv[c] = m.baked->GetCharAdvance((ImWchar)c);
+}
+
+// Appends the visual rows of line ln (bytes [ls, le)) to the row arrays. False when out of memory.
+static bool wrap_line_rows(const WrapCtx& w, u32 ln, u32 ls, u32 le, Vec<u32>* rows_line, Vec<u32>* rows_start,
+                           Vec<u32>* rows_end) {
+    const Metrics& m = *w.m;
+    const char* text = w.text;
+    bool ok = true;
+    auto push_row = [&](u32 s, u32 e) {
+        ok = vec_push(rows_line, ln) && vec_push(rows_start, s) && vec_push(rows_end, e) && ok;
+    };
+    if (ls >= le) {
+        push_row(ls, ls);
+        return ok;
+    }
+    u32 pos = ls;
+    while (pos < le) {
+        u32 i = pos;
+        u32 last_break = 0;
+        f32 cx = 0.0f;
+        bool wrapped = false;
+        while (i < le) {
+            u32 next_i = i + 1u;
+            const u8 b = (u8)text[i];
+            const f32 adv = (b < 0x80u && b != '\t')
+                                ? w.ascii_adv[b]
+                                : char_advance(m.baked, m.space_w, m.tab_w, text, le, i, cx, &next_i);
+            if (i > pos && cx + adv > w.max_w) {
+                const u32 cut = (last_break > pos) ? last_break : i;
+                push_row(pos, cut);
+                pos = cut;
+                wrapped = true;
+                break;
+            }
+            cx += adv;
+            if (b == ' ' || b == '\t') last_break = next_i;
+            i = next_i;
+        }
+        if (!wrapped) {
+            push_row(pos, le);
+            pos = le;
+        }
+    }
+    return ok;
+}
+
+// Replaces v[at, at + remove_n) with src[0, n).
+static bool splice_u32(Vec<u32>* v, u32 at, u32 remove_n, const u32* src, u32 n) {
+    const u64 new_count = (u64)v->count - remove_n + n;
+    if (new_count > 0xFFFFFFFFu || !vec_reserve(v, (u32)new_count)) return false;
+    const u32 tail = v->count - at - remove_n;
+    memmove(v->data + at + n, v->data + at + remove_n, (size_t)tail * sizeof(u32));
+    if (n > 0) memcpy(v->data + at, src, (size_t)n * sizeof(u32));
+    v->count = (u32)new_count;
+    return true;
+}
+
+// Re-wraps only the lines touched by the buffer's last edit, given a cache built right before that edit (one
+// edit_gen step). Rows of untouched lines are kept; those after the edit shift by the edit's line / byte delta.
+// False leaves the cache inconsistent: the caller rebuilds it in full.
+static bool rewrap_last_edit(CodeCanvas* cv, const TextBuf* buf, const WrapCtx& w) {
+    const u32 lc = text_buf_line_count(buf);
+    const u32 old_lc = cv->line_first_vrow.count;
+    const u32 old_rows = cv->wrap_line.count;
+    const u32 l0 = buf->last_edit_line;
+    const u32 del = buf->last_edit_del_lines;
+    const u32 ins = buf->last_edit_ins_lines;
+    if ((u64)l0 + del >= old_lc || (u64)l0 + ins >= lc || (u64)old_lc - del + ins != lc) return false;
+    if (cv->wrap_start.count != old_rows || cv->wrap_end.count != old_rows) return false;
+
+    // Old lines [l0, l0 + del] became new lines [l0, l0 + ins].
+    const u32 vr_a = cv->line_first_vrow.data[l0];
+    const u32 vr_b = l0 + del + 1u < old_lc ? cv->line_first_vrow.data[l0 + del + 1u] : old_rows;
+    if (vr_a > vr_b || vr_b > old_rows) return false;
+
+    Vec<u32> rows_line = {}, rows_start = {}, rows_end = {}, firsts = {};
+    bool ok = true;
+    for (u32 ln = l0; ok && ln <= l0 + ins; ++ln) {
+        ok = vec_push(&firsts, vr_a + rows_line.count) &&
+             wrap_line_rows(w, ln, text_buf_line_start(buf, ln), text_buf_line_end(buf, ln), &rows_line,
+                            &rows_start, &rows_end);
+    }
+    const u32 n = rows_line.count;
+    ok = ok && splice_u32(&cv->wrap_line, vr_a, vr_b - vr_a, rows_line.data, n) &&
+         splice_u32(&cv->wrap_start, vr_a, vr_b - vr_a, rows_start.data, n) &&
+         splice_u32(&cv->wrap_end, vr_a, vr_b - vr_a, rows_end.data, n) &&
+         splice_u32(&cv->line_first_vrow, l0, del + 1u, firsts.data, ins + 1u);
+    if (ok) {
+        // Deltas may be negative: u32 wrap-around arithmetic lands on the right values.
+        const u32 line_delta = ins - del;
+        const u32 byte_delta = buf->text.count - cv->wrap_text_bytes;
+        const u32 row_delta = n - (vr_b - vr_a);
+        for (u32 r = vr_a + n; r < cv->wrap_line.count; ++r) {
+            cv->wrap_line.data[r] += line_delta;
+            cv->wrap_start.data[r] += byte_delta;
+            cv->wrap_end.data[r] += byte_delta;
+        }
+        for (u32 ln = l0 + ins + 1u; ln < lc; ++ln) cv->line_first_vrow.data[ln] += row_delta;
+    }
+    vec_free(&rows_line);
+    vec_free(&rows_start);
+    vec_free(&rows_end);
+    vec_free(&firsts);
+    return ok;
+}
+
 static void ensure_wrap_cache(CodeCanvas* cv, const TextBuf* buf, const Metrics& m, bool word_wrap) {
     if (!word_wrap) return;
     const f32 max_w = m.avail_text_w > m.space_w * 4.0f ? m.avail_text_w : m.space_w * 4.0f;
-    if (cv->wrap_gen == buf->edit_gen && fabsf(cv->wrap_width - max_w) < 0.5f &&
-        fabsf(cv->wrap_font_sz - m.font_sz) < 0.05f && cv->wrap_line.count > 0) {
-        return;
-    }
-    cv->wrap_line.count = 0;
-    cv->wrap_start.count = 0;
-    cv->wrap_end.count = 0;
-    cv->line_first_vrow.count = 0;
+    const bool same_layout = cv->wrap_line.count > 0 && cv->wrap_gen != 0xFFFFFFFFFFFFFFFFull &&
+                             cv->wrap_load_gen == buf->load_gen && cv->wrap_tab_w == m.tab_w &&
+                             fabsf(cv->wrap_width - max_w) < 0.5f && fabsf(cv->wrap_font_sz - m.font_sz) < 0.05f;
+    if (same_layout && cv->wrap_gen == buf->edit_gen) return;
 
-    const char* text = text_buf_cstr(buf);
-    const u32 lc = text_buf_line_count(buf);
-    vec_reserve(&cv->line_first_vrow, lc);
-    vec_reserve(&cv->wrap_line, lc);
-    vec_reserve(&cv->wrap_start, lc);
-    vec_reserve(&cv->wrap_end, lc);
-
-    // This walks every byte of the file (on load, edit, resize), so ASCII advances come from a local table
-    // rather than a font lookup per byte; tabs and non-ASCII take char_advance.
-    f32 ascii_adv[0x80];
-    for (u32 c = 0; c < 0x80u; ++c) ascii_adv[c] = m.baked->GetCharAdvance((ImWchar)c);
-
-    for (u32 ln = 0; ln < lc; ++ln) {
-        vec_push(&cv->line_first_vrow, cv->wrap_line.count);
-        const u32 ls = text_buf_line_start(buf, ln);
-        const u32 le = text_buf_line_end(buf, ln);
-        if (ls >= le) {
-            vec_push(&cv->wrap_line, ln);
-            vec_push(&cv->wrap_start, ls);
-            vec_push(&cv->wrap_end, ls);
-            continue;
+    WrapCtx w;
+    wrap_ctx_init(&w, buf, m, max_w);
+    if (!(same_layout && cv->wrap_gen + 1u == buf->edit_gen && rewrap_last_edit(cv, buf, w))) {
+        cv->wrap_line.count = 0;
+        cv->wrap_start.count = 0;
+        cv->wrap_end.count = 0;
+        cv->line_first_vrow.count = 0;
+        const u32 lc = text_buf_line_count(buf);
+        bool ok = vec_reserve(&cv->line_first_vrow, lc) && vec_reserve(&cv->wrap_line, lc) &&
+                  vec_reserve(&cv->wrap_start, lc) && vec_reserve(&cv->wrap_end, lc);
+        for (u32 ln = 0; ok && ln < lc; ++ln) {
+            ok = vec_push(&cv->line_first_vrow, cv->wrap_line.count) &&
+                 wrap_line_rows(w, ln, text_buf_line_start(buf, ln), text_buf_line_end(buf, ln), &cv->wrap_line,
+                                &cv->wrap_start, &cv->wrap_end);
         }
-        u32 pos = ls;
-        while (pos < le) {
-            u32 i = pos;
-            u32 last_break = 0;
-            f32 cx = 0.0f;
-            bool wrapped = false;
-            while (i < le) {
-                u32 next_i = i + 1u;
-                const u8 b = (u8)text[i];
-                const f32 adv = (b < 0x80u && b != '\t')
-                                    ? ascii_adv[b]
-                                    : char_advance(m.baked, m.space_w, m.tab_w, text, le, i, cx, &next_i);
-                if (i > pos && cx + adv > max_w) {
-                    const u32 cut = (last_break > pos) ? last_break : i;
-                    vec_push(&cv->wrap_line, ln);
-                    vec_push(&cv->wrap_start, pos);
-                    vec_push(&cv->wrap_end, cut);
-                    pos = cut;
-                    wrapped = true;
-                    break;
-                }
-                cx += adv;
-                if (b == ' ' || b == '\t') last_break = next_i;
-                i = next_i;
-            }
-            if (!wrapped) {
-                vec_push(&cv->wrap_line, ln);
-                vec_push(&cv->wrap_start, pos);
-                vec_push(&cv->wrap_end, le);
-                pos = le;
-            }
+        if (!ok) {  // out of memory: no wrap rows means unwrapped layout (vrow_count / vrow_info fall back)
+            cv->wrap_line.count = 0;
+            cv->wrap_start.count = 0;
+            cv->wrap_end.count = 0;
+            cv->line_first_vrow.count = 0;
         }
     }
     cv->wrap_gen = buf->edit_gen;
+    cv->wrap_load_gen = buf->load_gen;
+    cv->wrap_text_bytes = buf->text.count;
+    cv->wrap_tab_w = m.tab_w;
     cv->wrap_width = max_w;
     cv->wrap_font_sz = m.font_sz;
 }

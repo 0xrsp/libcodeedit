@@ -18,6 +18,9 @@ struct CodeCanvas {
     Vec<u32> wrap_end;
     Vec<u32> line_first_vrow;
     u64 wrap_gen;
+    u64 wrap_load_gen;
+    u32 wrap_text_bytes;  // buffer size the rows were built for (byte shift when only the last edit is re-wrapped)
+    u32 wrap_tab_w;
     f32 wrap_width;
     f32 wrap_font_sz;
 
