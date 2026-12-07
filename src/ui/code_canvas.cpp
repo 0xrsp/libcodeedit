@@ -120,6 +120,11 @@ static void ensure_wrap_cache(CodeCanvas* cv, const TextBuf* buf, const Metrics&
     vec_reserve(&cv->wrap_start, lc);
     vec_reserve(&cv->wrap_end, lc);
 
+    // This walks every byte of the file (on load, edit, resize), so ASCII advances come from a local table
+    // rather than a font lookup per byte; tabs and non-ASCII take char_advance.
+    f32 ascii_adv[0x80];
+    for (u32 c = 0; c < 0x80u; ++c) ascii_adv[c] = m.baked->GetCharAdvance((ImWchar)c);
+
     for (u32 ln = 0; ln < lc; ++ln) {
         vec_push(&cv->line_first_vrow, cv->wrap_line.count);
         const u32 ls = text_buf_line_start(buf, ln);
@@ -139,7 +144,9 @@ static void ensure_wrap_cache(CodeCanvas* cv, const TextBuf* buf, const Metrics&
             while (i < le) {
                 u32 next_i = i + 1u;
                 const u8 b = (u8)text[i];
-                const f32 adv = char_advance(m.baked, m.space_w, m.tab_w, text, le, i, cx, &next_i);
+                const f32 adv = (b < 0x80u && b != '\t')
+                                    ? ascii_adv[b]
+                                    : char_advance(m.baked, m.space_w, m.tab_w, text, le, i, cx, &next_i);
                 if (i > pos && cx + adv > max_w) {
                     const u32 cut = (last_break > pos) ? last_break : i;
                     vec_push(&cv->wrap_line, ln);
